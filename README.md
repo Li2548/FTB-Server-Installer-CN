@@ -47,3 +47,25 @@ Open up a terminal and navigate to the directory where the installer is located.
 ## Looking for a Modded Minecraft Server? `Ad`
 
 [![Promotion](https://cdn.feed-the-beast.com/assets/promo/ftb-bh-promo-large.png)](https://bisecthosting.com/ftb)
+
+## Download mirrors
+
+The installer automatically tries supported BMCLAPI URLs first, then MCIM URLs,
+then the original URLs (including the modpack provider's fallback URLs). No extra
+flags are required. A failed request or checksum verification tries the next URL.
+If every source fails, file downloads retry the source list up to three times.
+
+| Mirror | Supported requests |
+|--------|--------------------|
+| BMCLAPI (preferred) | Minecraft version metadata, server JARs, assets, libraries and Log4j patches; Forge availability checks and installer files; NeoForge installer files; Fabric metadata and installer files |
+| MCIM | Modrinth files (`cdn.modrinth.com`) and CurseForge files (`edge.forgecdn.net`) |
+
+`mediafilez.forgecdn.net` remains unchanged, as required by MCIM's documentation.
+FTB API requests and Adoptium Java downloads retain their original URLs. Downloads
+performed inside the external Forge, NeoForge or Fabric Java installers use those
+installers' own network settings.
+
+## Thanks
+
+- [BMCLAPI](https://bmclapidoc.bangbang93.com/) is the preferred mirror for supported Minecraft and mod-loader downloads.
+- [MCIMirror](https://www.mcimirror.top/) provides the Modrinth and CurseForge file mirrors.
