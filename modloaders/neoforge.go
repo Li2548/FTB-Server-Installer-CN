@@ -24,7 +24,7 @@ type NeoForge struct {
 	IsAfterSplit bool
 }
 
-const neoForgeMaven = "https://maven.neoforged.net"
+const neoForgeMaven = "https://neoforged.forgecdn.net"
 
 func GetNeoForge(target structs.ModpackTargets, memory structs.Memory, installDir string) NeoForge {
 	// After 1.20.2 NeoForge changed their package names
