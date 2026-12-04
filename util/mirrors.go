@@ -10,9 +10,10 @@ import (
 
 const (
 	bmclapiHost = "bmclapi2.bangbang93.com"
+	mcimHost    = "mod.mcimirror.top"
 )
 
-// DownloadURLs is a pure, stable ordering of BMCLAPI, then original URLs.
+// DownloadURLs is a pure, stable ordering of BMCLAPI, MCIM, then original URLs.
 // Preconditions: inputs are absolute HTTP(S) URLs without embedded credentials.
 // Postconditions: original URLs remain as fallbacks; duplicate URLs occur once.
 // Invariant: input order is preserved within each priority group.
@@ -21,7 +22,7 @@ func DownloadURLs(urls []string) ([]string, error) {
 	if len(urls) == 0 {
 		return nil, errors.New("at least one download URL is required")
 	}
-	var preferred, original []string
+	var preferred, secondary, original []string
 	for _, rawURL := range urls {
 		parsed, err := url.Parse(rawURL)
 		if err != nil || parsed.Hostname() == "" || parsed.User != nil ||
@@ -32,12 +33,14 @@ func DownloadURLs(urls []string) ([]string, error) {
 		switch strings.ToLower(mirror.Host) {
 		case bmclapiHost:
 			preferred = append(preferred, mirror.String())
+		case mcimHost:
+			secondary = append(secondary, mirror.String())
 		}
 		original = append(original, rawURL)
 	}
 	result := make([]string, 0, len(urls)*2)
 	seen := make(map[string]bool, len(urls)*2)
-	for _, group := range [][]string{preferred, original} {
+	for _, group := range [][]string{preferred, secondary, original} {
 		for _, candidate := range group {
 			if !seen[candidate] {
 				seen[candidate] = true
@@ -74,6 +77,12 @@ func preferredMirror(source *url.URL) url.URL {
 		mirror.Host, prefix, trim = bmclapiHost, "/maven", "/releases"
 	case "meta.fabricmc.net":
 		mirror.Host, prefix = bmclapiHost, "/fabric-meta"
+	case "edge.forgecdn.net", "cdn.modrinth.com", mcimHost:
+		mirror.Host = mcimHost
+	case "api.modrinth.com":
+		mirror.Host, prefix = mcimHost, "/modrinth"
+	case "api.curseforge.com":
+		mirror.Host, prefix = mcimHost, "/curseforge"
 	default:
 		return mirror
 	}

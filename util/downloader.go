@@ -48,7 +48,7 @@ func NewDownload(rootPath *os.Root, relPath string, reqUrl string, mirrors ...st
 	}, nil
 }
 
-// Do downloads from BMCLAPI, then the original sources until one verifies.
+// Do downloads from BMCLAPI, MCIM, then the original sources until one verifies.
 // Preconditions: the root remains open; this Download is used by one goroutine at a time.
 // Postconditions: success writes the response and verifies the configured checksum/length.
 // Invariant: each source starts with a fresh checksum and its own timeout.

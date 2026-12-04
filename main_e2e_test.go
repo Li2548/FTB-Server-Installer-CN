@@ -52,7 +52,7 @@ func TestInstallerMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"preferred", "bmclapi-fallback", "all-failed", "forge", "forge-fallback", "neoforge", "neoforge-before-split", "forge-legacy"} {
+	for _, scenario := range []string{"preferred", "bmclapi-fallback", "mcim-fallback", "mcim-checksum", "all-failed", "forge", "forge-fallback", "neoforge", "neoforge-before-split", "forge-legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			workspace := t.TempDir()
 			installDir := filepath.Join(workspace, "server")
@@ -73,7 +73,7 @@ func TestInstallerMirrors(t *testing.T) {
 					t.Fatalf("expected nonzero CLI exit, got %v", err)
 				}
 				requests := e2eReadRequests(t, workspace)
-				if !slices.Contains(requests, "https://edge.forgecdn.net"+e2eCursePath) {
+				if !slices.Contains(requests, "https://mod.mcimirror.top"+e2eCursePath) || !slices.Contains(requests, "https://edge.forgecdn.net"+e2eCursePath) {
 					t.Fatalf("failure must exhaust mirror and origin: %v", requests)
 				}
 				return
@@ -318,6 +318,8 @@ func e2eAssertRequestOrder(t *testing.T, scenario string, requests []string) {
 		{"https://bmclapi2.bangbang93.com/maven" + loader.path, "https://" + loader.host + loader.originPrefix + loader.path, bmclapiFailed},
 		{"https://bmclapi2.bangbang93.com/maven" + e2eLibraryPath, "https://cdn.feed-the-beast.com" + e2eLibraryPath, bmclapiFailed},
 		{"https://bmclapi2.bangbang93.com/maven" + e2eEscapedPath, "https://libraries.minecraft.net" + e2eEscapedPath, bmclapiFailed},
+		{"https://mod.mcimirror.top" + e2eCursePath, "https://edge.forgecdn.net" + e2eCursePath, scenario == "mcim-fallback" || scenario == "mcim-checksum"},
+		{"https://mod.mcimirror.top" + e2eModrinthPath, "https://cdn.modrinth.com" + e2eModrinthPath, scenario == "mcim-fallback"},
 	}
 	if loader.name == "fabric" {
 		pairs = append(pairs, sourcePair{"https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/installer", "https://meta.fabricmc.net/v2/versions/installer", bmclapiFailed})
