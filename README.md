@@ -69,3 +69,38 @@ installers' own network settings.
 
 - [BMCLAPI](https://bmclapidoc.bangbang93.com/) is the preferred mirror for supported Minecraft and mod-loader downloads.
 - [MCIMirror](https://www.mcimirror.top/) provides the Modrinth and CurseForge file mirrors.
+
+## 自定义版本发布
+
+将本次改动推送到 GitHub 的默认分支后，打开 **Actions → Manual Release → Run workflow**。
+选择需要发布的分支，在 `version` 中填写安装器版本号，然后运行工作流。
+
+| 输入示例 | 发布标签 | 发布类型 |
+|----------|----------|----------|
+| `1.2.3` | `v1.2.3` | 正式版本 |
+| `v1.2.3` | `v1.2.3` | 正式版本 |
+| `1.2.3-cn.1` | `v1.2.3-cn.1` | 预发布版本 |
+
+版本号使用 SemVer 格式，支持可选的 `v` 前缀、预发布后缀和构建元数据。
+这个版本号属于安装器，与安装命令中的整合包 `-version` 参数分别使用。
+已有标签或 Release 会导致工作流失败，需要填写新的版本号。
+
+工作流测试通过后，会构建 Windows、Linux、macOS、FreeBSD 的 amd64 和 arm64 安装器。
+每个安装器内嵌发布标签和本次构建的提交编号。
+GitHub Release 包含八个安装器与各自的 `.sha256` 文件。
+`.sha256` 文件包含对应安装器的 SHA256 十六进制摘要。
+
+这些安装器没有数字签名。
+流程使用仓库自带的 `GITHUB_TOKEN`，发布任务需要 `contents: write` 权限。
+`CF_API_KEY` 是可选的仓库 Secret，用于内嵌 CurseForge API 密钥。
+流程先创建 Release 草稿，上传全部文件后公开发布。
+上传失败会保留草稿，后续需要处理草稿或选择新的版本号。
+
+本地验证发布流程需要 Go、Node.js 和 uv：
+
+```console
+uv run .github/tests/manual_release_e2e.py
+```
+
+测试执行工作流中的版本校验、原生平台构建和发布脚本。
+测试通过模拟 GitHub API 验证发布行为。

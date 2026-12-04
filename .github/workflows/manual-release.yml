@@ -1,0 +1,168 @@
+name: Manual Release
+run-name: Release ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Installer version, e.g. 1.2.3, v1.2.3 or 1.2.3-cn.1 (unsigned binaries)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: manual-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Validate version and reject existing releases
+        id: version
+        uses: actions/github-script@v8
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        with:
+          script: |
+            // Contract: accept a new SemVer, return one canonical tag and prerelease flag.
+            // Invalid input, duplicate tags/releases and API failures stop the workflow.
+            const version = process.env.INPUT_VERSION;
+            const numeric = '(0|[1-9][0-9]*)';
+            const identifier = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
+            const semver = new RegExp(`^v?${numeric}\\.${numeric}\\.${numeric}(?:-(${identifier}(?:\\.${identifier})*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`);
+            if (!version || /\s/.test(version) || !semver.test(version)) {
+              throw new Error('Version must be SemVer, e.g. 1.2.3 or v1.2.3-cn.1.');
+            }
+            const tag = version.startsWith('v') ? version : `v${version}`;
+            for (const lookup of [
+              () => github.rest.git.getRef({...context.repo, ref: `tags/${tag}`}),
+              () => github.rest.repos.getReleaseByTag({...context.repo, tag})
+            ]) {
+              try {
+                await lookup();
+              } catch (error) {
+                if (error.status === 404) continue;
+                throw error;
+              }
+              throw new Error(`${tag} already exists; choose a new version.`);
+            }
+            core.setOutput('tag', tag);
+            core.setOutput('prerelease', String(semver.exec(version)[4] !== undefined));
+
+  test:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Run tests, including installer end-to-end tests
+        run: go test ./...
+
+  build:
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goos: [windows, linux, darwin, freebsd]
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build versioned binary
+        id: binary
+        uses: actions/github-script@v8
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+        with:
+          script: |
+            // Contract: build the checked-out commit for exactly one matrix target.
+            // The embedded version equals the release tag; build errors abort this job.
+            const fs = require('node:fs');
+            const {GOOS, GOARCH, RELEASE_TAG, CF_API_KEY} = process.env;
+            if (!GOOS || !GOARCH || !RELEASE_TAG) throw new Error('Missing build configuration.');
+            const suffix = GOOS === 'windows' ? '.exe' : '';
+            const filename = `out/ftb-server-${GOOS}-${GOARCH}${suffix}`;
+            const flags = [
+              `-X ftb-server-downloader/util.ReleaseVersion=${RELEASE_TAG}`,
+              `-X ftb-server-downloader/util.GitCommit=${context.sha.slice(0, 6)}`
+            ];
+            if (CF_API_KEY) flags.push(`-X 'ftb-server-downloader/util.CfApiKey=${CF_API_KEY}'`);
+            fs.mkdirSync('out', {recursive: true});
+            await exec.exec('go', ['build', '-trimpath', '-o', filename, '-ldflags', flags.join(' ')], {silent: true});
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manual-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: out/ftb-server-*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: manual-*
+          merge-multiple: true
+          path: release
+      - name: Upload assets and publish release
+        id: publish
+        uses: actions/github-script@v8
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        with:
+          script: |
+            // Contract: require all eight binaries before creating a draft at this run's SHA.
+            // Publish only after all binaries and SHA256 sidecars are uploaded.
+            // API errors fail the job; an interrupted upload leaves a draft for inspection.
+            const fs = require('node:fs');
+            const {createHash} = require('node:crypto');
+            const tag = process.env.RELEASE_TAG;
+            const prerelease = process.env.RELEASE_PRERELEASE;
+            if (!tag || !['true', 'false'].includes(prerelease)) throw new Error('Missing release configuration.');
+            const names = ['windows', 'linux', 'darwin', 'freebsd'].flatMap(os =>
+              ['amd64', 'arm64'].map(arch => `ftb-server-${os}-${arch}${os === 'windows' ? '.exe' : ''}`)
+            );
+            for (const name of names) {
+              if (!fs.statSync(`release/${name}`).isFile() || fs.statSync(`release/${name}`).size === 0) {
+                throw new Error(`Missing or empty artifact: ${name}`);
+              }
+            }
+            const {data: release} = await github.rest.repos.createRelease({
+              ...context.repo, tag_name: tag, target_commitish: context.sha,
+              name: tag, draft: true, prerelease: prerelease === 'true',
+              generate_release_notes: true,
+              body: 'Unsigned installer binaries. Each .sha256 file contains the SHA256 digest of its matching binary.'
+            });
+            for (const name of names) {
+              const data = fs.readFileSync(`release/${name}`);
+              const checksum = Buffer.from(createHash('sha256').update(data).digest('hex') + '\n');
+              for (const asset of [{name, data}, {name: `${name}.sha256`, data: checksum}]) {
+                await github.rest.repos.uploadReleaseAsset({
+                  ...context.repo, release_id: release.id, ...asset
+                });
+              }
+            }
+            await github.rest.repos.updateRelease({...context.repo, release_id: release.id, draft: false});
+            await core.summary.addHeading(`Released ${tag}`).addLink('GitHub Release', release.html_url).write();
