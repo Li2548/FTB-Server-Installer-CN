@@ -236,7 +236,9 @@ func e2eResponse(request *http.Request, status int, body []byte) *http.Response 
 
 func (fixture *e2eTransport) body(host, path string) ([]byte, error) {
 	loader := e2eLoaderFor(fixture.scenario)
-	if host+path == "bmclapi2.bangbang93.com/maven"+loader.path || host+path == loader.host+loader.originPrefix+loader.path {
+	if host+path == "bmclapi2.bangbang93.com/maven"+loader.path ||
+		host+path == loader.host+loader.originPrefix+loader.path ||
+		host+path == "neoforged.forgecdn.net"+loader.originPrefix+loader.path {
 		if fixture.installer != nil {
 			return fixture.installer, nil
 		}
