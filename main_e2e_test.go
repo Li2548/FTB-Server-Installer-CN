@@ -52,7 +52,7 @@ func TestInstallerMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"preferred", "all-failed", "forge", "neoforge", "neoforge-before-split", "forge-legacy"} {
+	for _, scenario := range []string{"preferred", "bmclapi-fallback", "all-failed", "forge", "forge-fallback", "neoforge", "neoforge-before-split", "forge-legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			workspace := t.TempDir()
 			installDir := filepath.Join(workspace, "server")
@@ -308,18 +308,42 @@ func e2ePackVersion(scenario string) []byte {
 // Failed mirrors must precede their origin; successful mirrors must prevent origin requests.
 func e2eAssertRequestOrder(t *testing.T, scenario string, requests []string) {
 	t.Helper()
+	bmclapiFailed := scenario == "bmclapi-fallback" || scenario == "forge-fallback"
 	loader := e2eLoaderFor(scenario)
-	for _, address := range []string{
-		"https://" + loader.host + loader.originPrefix + loader.path,
-		"https://cdn.feed-the-beast.com" + e2eLibraryPath,
-		"https://libraries.minecraft.net" + e2eEscapedPath,
-		"https://edge.forgecdn.net" + e2eCursePath,
-		"https://cdn.modrinth.com" + e2eModrinthPath,
-		"https://mediafilez.forgecdn.net" + e2eMediaPath,
-	} {
-		if !slices.Contains(requests, address) {
-			t.Errorf("missing original request: %s", address)
+	type sourcePair struct {
+		mirror, origin string
+		failed         bool
+	}
+	pairs := []sourcePair{
+		{"https://bmclapi2.bangbang93.com/maven" + loader.path, "https://" + loader.host + loader.originPrefix + loader.path, bmclapiFailed},
+		{"https://bmclapi2.bangbang93.com/maven" + e2eLibraryPath, "https://cdn.feed-the-beast.com" + e2eLibraryPath, bmclapiFailed},
+		{"https://bmclapi2.bangbang93.com/maven" + e2eEscapedPath, "https://libraries.minecraft.net" + e2eEscapedPath, bmclapiFailed},
+	}
+	if loader.name == "fabric" {
+		pairs = append(pairs, sourcePair{"https://bmclapi2.bangbang93.com/fabric-meta/v2/versions/installer", "https://meta.fabricmc.net/v2/versions/installer", bmclapiFailed})
+	}
+	if loader.name == "forge" {
+		pairs = append(pairs, sourcePair{"HEAD https://bmclapi2.bangbang93.com/maven" + loader.path, "HEAD https://" + loader.host + loader.originPrefix + loader.path, bmclapiFailed})
+	}
+	for _, pair := range pairs {
+		mirrorIndex := slices.Index(requests, pair.mirror)
+		originIndex := slices.Index(requests, pair.origin)
+		if mirrorIndex < 0 {
+			t.Errorf("mirror was not requested: %s\n%s", pair.mirror, strings.Join(requests, "\n"))
 		}
+		if pair.failed {
+			if originIndex <= mirrorIndex {
+				t.Errorf("origin must follow failed mirror: %s before %s; requests=%v", pair.mirror, pair.origin, requests)
+			}
+		} else if originIndex >= 0 {
+			t.Errorf("successful mirror unexpectedly reached origin: %s", pair.origin)
+		}
+	}
+	if !slices.Contains(requests, "https://mediafilez.forgecdn.net"+e2eMediaPath) {
+		t.Error("mediafilez origin was not requested")
+	}
+	if slices.Contains(requests, "https://mod.mcimirror.top"+e2eMediaPath) {
+		t.Error("mediafilez must not be rewritten to MCIM")
 	}
 }
 
@@ -397,7 +421,7 @@ func e2eAssertLegacy(t *testing.T, installDir string, requests []string) {
 		t.Fatalf("merged legacy jar entries: %v", entries)
 	}
 	for _, path := range []string{"/mc/game/version_manifest.json", "/fixture/1.5.1.json", "/fixture/server.jar"} {
-		if !slices.Contains(requests, map[string]string{"/mc/game/version_manifest.json": "https://launchermeta.mojang.com", "/fixture/1.5.1.json": "https://piston-meta.mojang.com", "/fixture/server.jar": "https://piston-data.mojang.com"}[path]+path) {
+		if !slices.Contains(requests, "https://bmclapi2.bangbang93.com"+path) {
 			t.Errorf("legacy path missing BMCLAPI request: %s", path)
 		}
 	}

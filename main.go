@@ -594,6 +594,7 @@ func downloadFiles(files ...structs.File) error {
 	var pCount atomic.Uint64
 	threadLimit := make(chan struct{}, threads)
 
+	pterm.Info.Println("Download mirror: BMCLAPI (preferred, https://bmclapidoc.bangbang93.com/)")
 	p, _ := pterm.DefaultProgressbar.WithTitle("Downloading...").WithTotal(len(files)).Start()
 
 	progressDone := make(chan struct{})

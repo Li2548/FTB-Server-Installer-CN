@@ -15,17 +15,12 @@ type Vanilla struct {
 	Meta       LauncherMeta
 }
 
+// GetVanilla fetches the version manifest through preferred mirrors, with origin fallback.
+// A failed request returns no Vanilla instance; success retains the requested version.
 func GetVanilla(target structs.ModpackTargets, installDir string) (Vanilla, error) {
-	var meta LauncherMeta
-	rawMeta, err := util.ReqClient.R().
-		SetSuccessResult(&meta).
-		Get(launcherMeta)
+	meta, err := util.GetMirrorJSON[LauncherMeta](launcherMeta)
 	if err != nil {
-		return Vanilla{}, err
-	}
-
-	if !rawMeta.IsSuccessState() {
-		return Vanilla{}, fmt.Errorf("failed to fetch launcher meta: %s", rawMeta.Status)
+		return Vanilla{}, fmt.Errorf("failed to fetch launcher meta: %w", err)
 	}
 
 	return Vanilla{
@@ -35,6 +30,8 @@ func GetVanilla(target structs.ModpackTargets, installDir string) (Vanilla, erro
 	}, nil
 }
 
+// GetDownload resolves a version from the manifest and fetches its download metadata.
+// Missing versions or source failures return an error; success retains the server's SHA1.
 func (v Vanilla) GetDownload() ([]structs.File, error) {
 
 	var servDlUrl string
@@ -49,17 +46,9 @@ func (v Vanilla) GetDownload() ([]structs.File, error) {
 		return nil, errors.New("version not found")
 	}
 
-	var version VanillaVersion
-	rawVer, err := util.ReqClient.R().
-		SetSuccessResult(&version).
-		Get(servDlUrl)
-
+	version, err := util.GetMirrorJSON[VanillaVersion](servDlUrl)
 	if err != nil {
-		return nil, err
-	}
-
-	if !rawVer.IsSuccessState() {
-		return nil, fmt.Errorf("failed to fetch vanilla version: %s", rawVer.Status)
+		return nil, fmt.Errorf("failed to fetch vanilla version: %w", err)
 	}
 
 	var mlFiles []structs.File

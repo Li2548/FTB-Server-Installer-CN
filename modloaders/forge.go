@@ -65,6 +65,10 @@ func GetForge(target structs.ModpackTargets, memory structs.Memory, installDir s
 	}
 }
 
+// GetDownload resolves an existing Forge artifact through mirrors and origin fallback.
+// Preconditions: Targets specifies Minecraft and Forge versions.
+// Success returns the installer and required legacy libraries; unavailable artifacts return an error.
+// HEAD checks perform network I/O; returned files preserve their canonical origin URLs.
 func (s Forge) GetDownload() ([]structs.File, error) {
 	var mlFiles []structs.File
 	var installerUrl string
@@ -200,13 +204,7 @@ func (s Forge) Install(useOwnJava bool) error {
 }
 
 func doesForgeExist(url string) bool {
-	resp, err := util.ReqClient.R().
-		Head(url)
-	if err != nil || !resp.IsSuccessState() {
-		return false
-	}
-
-	return true
+	return util.HeadWithMirrors(url) == nil
 }
 
 func (s Forge) startScript(ownJava bool) error {

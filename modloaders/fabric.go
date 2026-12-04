@@ -113,16 +113,9 @@ func (s Fabric) Install(useOwnJava bool) error {
 func getInstaller() ([]FabricInstaller, error) {
 	url := fmt.Sprintf("%s/v2/versions/installer", fabricMeta)
 
-	var fabricInstaller []FabricInstaller
-	resp, err := util.ReqClient.R().
-		SetSuccessResult(&fabricInstaller).
-		Get(url)
+	fabricInstaller, err := util.GetMirrorJSON[[]FabricInstaller](url)
 	if err != nil {
 		return nil, err
-	}
-
-	if !resp.IsSuccessState() {
-		return nil, fmt.Errorf("error getting fabric installer from %s (%s)", url, resp.Status)
 	}
 
 	return fabricInstaller, nil
