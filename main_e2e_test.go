@@ -56,6 +56,9 @@ func TestInstallerMirrors(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			workspace := t.TempDir()
 			installDir := filepath.Join(workspace, "server")
+			if scenario == "forge-legacy" {
+				installDir = filepath.Join(workspace, "runner", "run directory", "server")
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
 			command := exec.CommandContext(ctx, executable, "-test.run=^TestInstallerMirrorProcess$")
@@ -399,8 +402,23 @@ func e2eZip(name, content string) []byte {
 	return buffer.Bytes()
 }
 
+// e2eAssertLegacy checks the installed archive, startup script, and observed downloads.
+// Preconditions: the CLI completed the legacy Forge fixture in the supplied directory.
+// Postconditions: artifacts remain under that directory and the script starts the merged JAR.
+// Invariant: checks use public installation outputs; missing or incorrect outputs fail the test.
 func e2eAssertLegacy(t *testing.T, installDir string, requests []string) {
 	t.Helper()
+	scriptName := "start.sh"
+	if runtime.GOOS == "windows" {
+		scriptName = "start.bat"
+	}
+	script, err := os.ReadFile(filepath.Join(installDir, scriptName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), "-Xmx1024M -jar minecraft_server.1.5.1.jar nogui") {
+		t.Fatalf("legacy startup script has an incorrect launch command: %s", script)
+	}
 	archive, err := zip.OpenReader(filepath.Join(installDir, "minecraft_server.1.5.1.jar"))
 	if err != nil {
 		t.Fatal(err)

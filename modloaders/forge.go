@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
-	"strings"
 
 	semVer "github.com/hashicorp/go-version"
 	"github.com/pterm/pterm"
@@ -207,6 +206,11 @@ func doesForgeExist(url string) bool {
 	return util.HeadWithMirrors(url) == nil
 }
 
+// startScript configures an existing run script or creates a legacy start script.
+// Preconditions: InstallDir exists; Targets and Memory describe the installed server.
+// Postconditions: the startup script uses the selected Java and server JAR.
+// Invariant: script filename changes preserve InstallDir, including names containing "run".
+// File creation failures return an error; filesystem effects stay in InstallDir.
 func (s Forge) startScript(ownJava bool) error {
 	pterm.Debug.Println("Use own java:", ownJava)
 	argsFilePath := filepath.Join(s.InstallDir, "user_jvm_args.txt")
@@ -291,7 +295,8 @@ func (s Forge) startScript(ownJava bool) error {
 		}
 		_ = writer.Flush()
 	} else {
-		runFile, err := os.OpenFile(strings.ReplaceAll(runScriptPath, "run", "start"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+		startScriptPath := filepath.Join(s.InstallDir, "start"+filepath.Ext(runScriptPath))
+		runFile, err := os.OpenFile(startScriptPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
 		if err != nil {
 			return err
 		}
