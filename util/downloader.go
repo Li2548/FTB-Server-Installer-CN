@@ -18,7 +18,7 @@ import (
 type Download struct {
 	rootPath           *os.Root
 	relPath            string
-	reqURL             string
+	reqURLs            []string
 	hash               hash.Hash
 	checksum           []byte
 	deleteOnError      bool
@@ -28,12 +28,19 @@ type Download struct {
 	Timeout            time.Duration
 }
 
-func NewDownload(rootPath *os.Root, relPath string, reqUrl string) (*Download, error) {
-	if reqUrl == "" {
-		return nil, fmt.Errorf("required URL is empty")
+// NewDownload validates sources before any network or file side effects.
+// Preconditions: rootPath is open, relPath is nonempty, and all sources are HTTP(S) URLs.
+// Postconditions: a download owns a copy of its sources; invalid input returns an error.
+func NewDownload(rootPath *os.Root, relPath string, reqUrl string, mirrors ...string) (*Download, error) {
+	if rootPath == nil || relPath == "" {
+		return nil, fmt.Errorf("download root and relative path are required")
+	}
+	urls := append([]string{reqUrl}, mirrors...)
+	if _, err := DownloadURLs(urls); err != nil {
+		return nil, err
 	}
 	return &Download{
-		reqURL:             reqUrl,
+		reqURLs:            urls,
 		rootPath:           rootPath,
 		relPath:            relPath,
 		checkContentLength: false,
@@ -41,20 +48,33 @@ func NewDownload(rootPath *os.Root, relPath string, reqUrl string) (*Download, e
 	}, nil
 }
 
-// Do perform the file download with the configured parameters.
-// It handles directory creation, checksum verification, and cleanup on error if configured.
-// Returns an error if the download or verification fails.
+// Do downloads from the ordered sources until one verifies.
+// Preconditions: the root remains open; this Download is used by one goroutine at a time.
+// Postconditions: success writes the response and verifies the configured checksum/length.
+// Invariant: each source starts with a fresh checksum and its own timeout.
+// Side effects: HTTP GET, destination creation/replacement, and configured mismatch cleanup.
+// Source failures trigger fallback; exhaustion returns every source's error.
 func (dl *Download) Do() error {
+	return tryDownloadURLs(dl.reqURLs, dl.downloadURL)
+}
+
+// downloadURL attempts one validated source and writes its response into the rooted destination.
+// The root and timeout must remain valid; success satisfies the configured length and checksum.
+// The checksum resets before each attempt; request, write and verification failures return errors.
+func (dl *Download) downloadURL(rawURL string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), dl.Timeout)
 	dl.CancelFunc = cancel
 	defer dl.Cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "GET", dl.reqURL, nil)
+	if dl.hash != nil {
+		dl.hash.Reset()
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", rawURL, nil)
 	if err != nil {
 		return err
 	}
 
-	if strings.HasPrefix(dl.reqURL, "https://edge.forgecdn.net/files") {
+	if req.URL.Host == "edge.forgecdn.net" && strings.HasPrefix(req.URL.Path, "/files/") {
 		req.Header.Set("x-api-key", CfApiKey)
 	}
 	req.Header.Set("User-Agent", UserAgent)
@@ -64,12 +84,9 @@ func (dl *Download) Do() error {
 	}
 	defer resp.Body.Close()
 
-	//if resp.Header.Get("Cf-Cache-Status") != "HIT" && resp.Header.Get("Cf-Cache-Status") != "" {
-	//	pterm.Debug.Printfln("Cf-Cache-Status for %s: %s", dl.reqURL, resp.Header.Get("Cf-Cache-Status"))
-	//}
 	if resp.StatusCode != http.StatusOK {
 		pterm.Debug.Printfln("Headers: %+v", resp.Header)
-		return fmt.Errorf("failed to download file from %s: bad status %s", dl.reqURL, resp.Status)
+		return fmt.Errorf("failed to download file from %s: bad status %s", rawURL, resp.Status)
 	}
 	if dl.checkContentLength && resp.ContentLength < 1 {
 		pterm.Debug.Printfln("Headers: %+v", resp.Header)
@@ -112,6 +129,9 @@ func (dl *Download) write(b io.ReadCloser) error {
 		sum := dl.hash.Sum(nil)
 		if !bytes.Equal(dl.checksum, sum) {
 			if dl.deleteOnError {
+				if err := f.Close(); err != nil {
+					return fmt.Errorf("checksum mismatch, failed to close file: %w", err)
+				}
 				if err := dl.rootPath.Remove(dl.relPath); err != nil {
 					return fmt.Errorf("checksum mismatch, failed to remove file: %s", err.Error())
 				}

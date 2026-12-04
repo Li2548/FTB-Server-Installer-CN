@@ -52,7 +52,7 @@ func TestInstallerMirrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"forge", "neoforge", "neoforge-before-split", "forge-legacy"} {
+	for _, scenario := range []string{"preferred", "all-failed", "forge", "neoforge", "neoforge-before-split", "forge-legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			workspace := t.TempDir()
 			installDir := filepath.Join(workspace, "server")

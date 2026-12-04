@@ -459,23 +459,6 @@ func (cw *CustomWriter) Write(p []byte) (n int, err error) {
 	return cw.writer.Write(filtered)
 }
 
-// FailedDownloadHandler handles the download retry logic
-// return format is (attempts, mirror, error)
-func FailedDownloadHandler(attempts, m int, file structs.File, mirror string, mirrors []string) (bool, bool, error) {
-	if attempts < 2 {
-		sleepTime := BackoffTimes[attempts]
-		pterm.Warning.Printfln("Failed to download file %s from %s, retrying in %s", file.Name, mirror, sleepTime.String())
-		time.Sleep(sleepTime)
-		return true, false, nil
-	} else if attempts >= 2 && m < len(mirrors)-1 { // TODO: Validate this
-		pterm.Warning.Printfln("Failed to download file %s from %s, trying next mirror", file.Name, mirror)
-		return false, true, nil
-	} else if attempts >= 2 && m == len(mirrors)-1 { // TODO: Validate this
-		return false, false, fmt.Errorf("failed to download file %s from %s, all attempts and mirrors failed", file.Name, mirror)
-	}
-	return false, false, fmt.Errorf("something went wrong, please contact FTB support")
-}
-
 func RelaunchInTerminal() {
 	executable, err := os.Executable()
 

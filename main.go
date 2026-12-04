@@ -584,6 +584,10 @@ func getModLoader(targets structs.ModpackTargets, memory structs.Memory) (modloa
 	}
 }
 
+// downloadFiles runs bounded concurrent downloads and waits for their completion.
+// Preconditions: installRoot is open and threads is positive; each destination is distinct.
+// Success requires all downloads; a worker failure terminates installation with exit code 1.
+// The progress counter is atomic; source selection and checksums belong to each download.
 func downloadFiles(files ...structs.File) error {
 	var wg sync.WaitGroup
 	// Use atomic to keep track of the progress bar
@@ -639,69 +643,43 @@ func downloadFiles(files ...structs.File) error {
 	return nil
 }
 
+// doDownload retries the complete ordered source list at most three times.
+// Preconditions: installRoot is open and file specifies a valid URL and destination.
+// Success means Download.Do verified the file; invalid inputs and exhausted retries return errors.
 func doDownload(file structs.File) error {
 	relPath := filepath.Join(file.Path, file.Name)
-
-	mirrors := append([]string{file.Url}, file.Mirrors...)
-
-	for m, mirror := range mirrors {
-		for attempts := range 3 {
-			pterm.Debug.Printfln("Downloading file: %s from %s | attempt: %d | Mirrors %d", file.Name, mirror, attempts+1, len(mirrors))
-
-			dl, err := util.NewDownload(installRoot, relPath, mirror)
+	var lastError error
+	for attempt := range 3 {
+		dl, err := util.NewDownload(installRoot, relPath, file.Url, file.Mirrors...)
+		if err != nil {
+			return err
+		}
+		if file.Hash != "" {
+			hexHash, err := hex.DecodeString(file.Hash)
 			if err != nil {
-				pterm.Error.Printfln("Error creating download: %s", err.Error())
-				c, b, err := util.FailedDownloadHandler(attempts, m, file, mirror, mirrors)
-				if err != nil {
-					return err
-				} else if b {
-					break
-				} else if c {
-					continue
-				}
+				return fmt.Errorf("invalid checksum for %s: %w", file.Name, err)
 			}
-			if dl == nil {
-				return fmt.Errorf("download object is nil for file %s", file.Name)
+			switch file.HashType {
+			case "sha1":
+				dl.SetChecksum(sha1.New(), hexHash, true)
+			case "sha256":
+				dl.SetChecksum(sha256.New(), hexHash, true)
+			default:
+				return fmt.Errorf("unsupported hash type %q for %s", file.HashType, file.Name)
 			}
-			if file.Hash != "" {
-				hexHash, _ := hex.DecodeString(file.Hash)
-				switch file.HashType {
-				case "sha1":
-					dl.SetChecksum(sha1.New(), hexHash, true)
-				case "sha256":
-					dl.SetChecksum(sha256.New(), hexHash, true)
-				default:
-					pterm.Warning.Printfln("Unsupported hash type: %s", file.HashType)
-				}
-			}
-			dl.CheckContentLength(file.CheckContentLength)
-			err = dl.Do()
-			if err != nil {
-				pterm.Error.Printfln("Download request error: %s", err.Error())
-				c, b, err := util.FailedDownloadHandler(attempts, m, file, mirror, mirrors)
-				if err != nil {
-					return err
-				} else if b {
-					break
-				} else if c {
-					continue
-				}
-			}
-
+		}
+		dl.CheckContentLength(file.CheckContentLength)
+		lastError = dl.Do()
+		if lastError == nil {
 			return nil
-			/*if attempts < 2 {
-				sleepTime := util.BackoffTimes[attempts]
-				pterm.Warning.Printfln("Failed to download file %s from %s, retrying in %s", file.Name, mirror, sleepTime.String())
-				time.Sleep(sleepTime)
-			} else if attempts >= 2 && m < len(mirrors)-1 {
-				pterm.Warning.Printfln("Failed to download file %s from %s, trying next mirror", file.Name, mirror)
-				break
-			} else if attempts >= 2 && m == len(mirrors)-1 {
-				return fmt.Errorf("failed to download file %s from %s, all attempts and mirrors failed", file.Name, mirror)
-			}*/
+		}
+		if attempt < 2 {
+			sleepTime := util.BackoffTimes[attempt]
+			pterm.Warning.Printfln("Failed to download file %s, retrying sources in %s: %v", file.Name, sleepTime, lastError)
+			time.Sleep(sleepTime)
 		}
 	}
-	return nil
+	return fmt.Errorf("failed to download file %s after three attempts: %w", file.Name, lastError)
 }
 
 func runValidation(manifest structs.Manifest) error {
