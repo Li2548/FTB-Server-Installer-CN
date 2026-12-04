@@ -70,7 +70,7 @@ func preferredMirror(source *url.URL) url.URL {
 			return mirror
 		}
 		mirror.Host = bmclapiHost
-	case "maven.neoforged.net":
+	case "maven.neoforged.net", "neoforged.forgecdn.net":
 		if !strings.HasPrefix(source.Path, "/releases/") {
 			return mirror
 		}
