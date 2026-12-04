@@ -367,9 +367,9 @@ func e2eLoaderFor(scenario string) e2eLoader {
 	case "forge", "forge-fallback":
 		return e2eLoader{"forge", "1.20.1", "47.1.0", "maven.minecraftforge.net", "", "/net/minecraftforge/forge/1.20.1-47.1.0/forge-1.20.1-47.1.0-installer.jar", "forge-1.20.1-47.1.0-installer.jar"}
 	case "neoforge":
-		return e2eLoader{"neoforge", "1.21.1", "21.1.1", "maven.neoforged.net", "/releases", "/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-installer.jar", "neoforge-21.1.1-installer.jar"}
+		return e2eLoader{"neoforge", "1.21.1", "21.1.1", "neoforged.forgecdn.net", "/releases", "/net/neoforged/neoforge/21.1.1/neoforge-21.1.1-installer.jar", "neoforge-21.1.1-installer.jar"}
 	case "neoforge-before-split":
-		return e2eLoader{"neoforge", "1.20.1", "47.1.0", "maven.neoforged.net", "/releases", "/net/neoforged/forge/1.20.1-47.1.0/forge-1.20.1-47.1.0-installer.jar", "forge-1.20.1-47.1.0-installer.jar"}
+		return e2eLoader{"neoforge", "1.20.1", "47.1.0", "neoforged.forgecdn.net", "/releases", "/net/neoforged/forge/1.20.1-47.1.0/forge-1.20.1-47.1.0-installer.jar", "forge-1.20.1-47.1.0-installer.jar"}
 	case "forge-legacy":
 		return e2eLoader{"forge", "1.5.1", "7.7.2.1", "maven.minecraftforge.net", "", "/net/minecraftforge/forge/1.5.1-7.7.2.1/forge-1.5.1-7.7.2.1-universal.zip", "forge-1.5.1-7.7.2.1-universal.zip"}
 	default:
