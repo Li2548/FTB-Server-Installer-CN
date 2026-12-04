@@ -246,7 +246,7 @@ func (fixture *e2eTransport) body(host, path string) ([]byte, error) {
 		return []byte("loader installer fixture"), nil
 	}
 	switch host + path {
-	case "api.github.com/repos/FTBTeam/FTB-Server-Installer/releases/latest":
+	case "api.github.com/repos/FTBTeam/FTB-Server-Installer/releases/latest","api.github.com/repos/Li2548/FTB-Server-Installer-CN/releases/latest":
 		return []byte(`{"tag_name":"v0.0.0-beta.0","name":"fixture","prerelease":false,"draft":false}`), nil
 	case "api.feed-the-beast.com/v1/modpacks/modpack/1":
 		return []byte(`{"id":1,"name":"Mirror fixture","versions":[{"id":1,"type":"release"}]}`), nil
