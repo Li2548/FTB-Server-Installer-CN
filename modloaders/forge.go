@@ -69,13 +69,13 @@ func (s Forge) GetDownload() ([]structs.File, error) {
 	var mlFiles []structs.File
 	var installerUrl string
 
-	installerUrl = fmt.Sprintf("%s/releases/net/minecraftforge/forge/%s-%s/forge-%s-%s-installer.jar", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.ModLoader.Version)
+	installerUrl = fmt.Sprintf("%s/net/minecraftforge/forge/%s-%s/forge-%s-%s-installer.jar", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.ModLoader.Version)
 	jarName = fmt.Sprintf("forge-%s-%s-installer.jar", s.Targets.McVersion, s.Targets.ModLoader.Version)
 	if !doesForgeExist(installerUrl) {
-		installerUrl = fmt.Sprintf("%s/releases/net/minecraftforge/forge/%s-%s-%s/forge-%s-%s-%s-installer.jar", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion)
+		installerUrl = fmt.Sprintf("%s/net/minecraftforge/forge/%s-%s-%s/forge-%s-%s-%s-installer.jar", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion)
 		jarName = fmt.Sprintf("forge-%s-%s-%s-installer.jar", s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion)
 		if !doesForgeExist(installerUrl) {
-			installerUrl = fmt.Sprintf("%s/releases/net/minecraftforge/forge/%s-%s/forge-%s-%s-universal.zip", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.ModLoader.Version)
+			installerUrl = fmt.Sprintf("%s/net/minecraftforge/forge/%s-%s/forge-%s-%s-universal.zip", forgeMaven, s.Targets.McVersion, s.Targets.ModLoader.Version, s.Targets.McVersion, s.Targets.ModLoader.Version)
 			jarName = fmt.Sprintf("forge-%s-%s-universal.zip", s.Targets.McVersion, s.Targets.ModLoader.Version)
 			if !doesForgeExist(installerUrl) {
 				return mlFiles, fmt.Errorf("cant find forge version %s", s.Targets.ModLoader.Version)
