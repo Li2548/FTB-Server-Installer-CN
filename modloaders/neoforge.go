@@ -61,7 +61,12 @@ func (s NeoForge) GetDownload() ([]structs.File, error) {
 	return mlFiles, nil
 }
 
-func (s NeoForge) Install(useOwnJava bool) error {
+// Install prepares the mirror hotfix and runs the ordinary NeoForge server installer.
+// Preconditions: GetDownload's installer exists and the chosen Java executable is available.
+// Postconditions: Java exits successfully and startup scripts are configured, or an explicit error returns.
+// Invariant: the original installer is retained; the execution copy is removed on all exits.
+// Side effects are limited to installation files, the execution copy and the Java subprocess.
+func (s NeoForge) Install(useOwnJava bool) (err error) {
 	installerName := fmt.Sprintf("neoforge-%s-installer.jar", s.Targets.ModLoader.Version)
 	if !s.IsAfterSplit {
 		installerName = fmt.Sprintf("forge-%s-%s-installer.jar", s.Targets.McVersion, s.Targets.ModLoader.Version)
@@ -73,19 +78,28 @@ func (s NeoForge) Install(useOwnJava bool) error {
 	if !exists {
 		return fmt.Errorf("installer %s does not exist", installerName)
 	}
+	pterm.Info.Println("Preparing NeoForge installer hotfix: maven.neoforged.net -> neoforged.forgecdn.net")
+	patchedPath, err := prepareNeoForgeInstaller(filepath.Join(s.InstallDir, installerName))
+	if err != nil {
+		return fmt.Errorf("NeoForge installer hotfix failed: %w", err)
+	}
+	defer func() {
+		if cleanupErr := os.Remove(patchedPath); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("remove NeoForge execution copy: %w", cleanupErr))
+		}
+	}()
 
 	jrePath := "java"
 	if useOwnJava {
 		jrePath, err = util.GetJavaPath(s.Targets.JavaVersion)
 		if err != nil {
-			jrePath = "java"
-		} else {
-			jrePath = filepath.Join(s.InstallDir, jrePath)
+			return fmt.Errorf("resolve NeoForge Java path: %w", err)
 		}
+		jrePath = filepath.Join(s.InstallDir, jrePath)
 	}
 
 	pterm.Debug.Printfln("JRE Path: %s", jrePath)
-	cmd := exec.Command(jrePath, "-jar", installerName, "--installServer")
+	cmd := exec.Command(jrePath, "-jar", filepath.Base(patchedPath), "--installServer")
 	cmd.Dir = s.InstallDir
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -104,8 +118,6 @@ func (s NeoForge) Install(useOwnJava bool) error {
 		}
 	}
 	pterm.Success.Println("NeoForge installed successfully")
-	// _ = os.Remove(filepath.Join(s.InstallDir, installerName) + ".log")
-	_ = os.Remove(filepath.Join(s.InstallDir, installerName))
 
 	err = s.startScript(useOwnJava)
 	if err != nil {

@@ -62,8 +62,47 @@ If every source fails, file downloads retry the source list up to three times.
 
 `mediafilez.forgecdn.net` remains unchanged, as required by MCIM's documentation.
 FTB API requests and Adoptium Java downloads retain their original URLs. Downloads
-performed inside the external Forge, NeoForge or Fabric Java installers use those
+performed inside the external Forge or Fabric Java installers use those
 installers' own network settings.
+
+### NeoForge installer hotfix
+
+Before running a NeoForge server installer, this program automatically applies the
+[MCMod forum workaround](https://bbs.mcmod.cn/forum.php?mod=viewthread&action=printable&tid=22099)
+to a temporary copy of its JAR. No additional flags or archive tools are required.
+Both NeoForge Maven coordinate formats, before and after Minecraft 1.20.2, use
+this installation path.
+
+- In `install_profile.json` and `version.json`, every literal
+  `maven.neoforged.net` is replaced with `neoforged.forgecdn.net`.
+- Maven paths, dependency hashes, the startup manifest and unrelated entries
+  remain unchanged. Profiles that already use the mirror are supported.
+- Modifying signed profiles invalidates JAR signatures. The execution copy drops
+  top-level signature files from `META-INF` when profile bytes change. The
+  original downloaded JAR is retained with its original contents and signatures.
+- Java runs the prepared copy with `--installServer`. The temporary JAR is removed
+  after success or failure. Missing or duplicate profiles, invalid JSON, invalid
+  archives and file errors stop installation with an explicit error.
+- `-skip-modloader` skips this preparation together with installer execution.
+
+The outer installer download still uses the existing BMCLAPI-first source list.
+The hotfix redirects NeoForge Maven URLs inside the two profiles. Minecraft,
+Java and other services retain their existing download behavior. Successful
+installation still requires those services and the CDN to be reachable.
+
+To run the CLI regression tests, install Go and a JDK with `java`, `javac`,
+`keytool` and `jarsigner` on `PATH`, then run:
+
+```console
+go test ./...
+```
+
+`TestNeoForgeHotfix` uses mocked HTTP and a real JVM with a locally generated,
+signed installer fixture. It verifies profile replacement, unchanged dependency
+hashes and unrelated content, both Maven coordinate formats, startup output,
+original-JAR retention and failure cleanup. It reports a skip when JDK tools are
+missing. This test does not verify live CDN availability or a full NeoForge
+server installation over the network.
 
 ## Thanks
 
